@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useOnlineCount } from '../hooks/useOnlineCount';
 import { Button, IconButton, Tap, text } from '../ui/parts';
-import { CameraIcon, ChatIcon, GearIcon, Mark } from '../ui/icons';
+import { CameraIcon, ChatIcon, GearIcon, Mark, ShareIcon, StarIcon } from '../ui/icons';
+import { rateApp, shareApp } from '../lib/share';
 import { colors, fonts } from '../ui/theme';
 
 type Mode = 'text' | 'video';
@@ -61,6 +62,16 @@ export function HomeScreen({ navigation }: { navigation: any }) {
       )}
 
       <View style={styles.spacer} />
+      <View style={styles.extras}>
+        <Tap accessibilityRole="button" onPress={() => void shareApp()} style={styles.extra}>
+          <ShareIcon />
+          <Text style={styles.extraText}>Share AnnoChat</Text>
+        </Tap>
+        <Tap accessibilityRole="button" onPress={() => void rateApp()} style={styles.extra}>
+          <StarIcon />
+          <Text style={styles.extraText}>Rate us</Text>
+        </Tap>
+      </View>
       <Button
         label={mode === 'text' ? 'Start text chat' : 'Start video chat'}
         onPress={() => navigation.navigate(mode === 'text' ? 'TextChat' : 'VideoChat')}
@@ -87,6 +98,19 @@ const styles = StyleSheet.create({
   cardOn: { backgroundColor: colors.lemon },
   cardLabel: { fontFamily: fonts.bold, fontSize: 20 },
   hint: { marginTop: 20, marginHorizontal: 4 },
+  extras: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  extra: {
+    flex: 1,
+    height: 48,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: colors.ghostBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  extraText: { fontFamily: fonts.semibold, color: colors.white, fontSize: 15 },
   online: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, marginHorizontal: 4 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.lemon },
   onlineText: { fontFamily: fonts.semibold, color: colors.white, fontSize: 14 },

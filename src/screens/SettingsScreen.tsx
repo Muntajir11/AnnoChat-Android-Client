@@ -7,6 +7,7 @@ import { SETTINGS_KEYS, type CameraFacing } from '../lib/settings';
 import { IconButton, Tap } from '../ui/parts';
 import { BackIcon, ChevronIcon } from '../ui/icons';
 import { colors, fonts, links } from '../ui/theme';
+import { rateApp, shareApp } from '../lib/share';
 
 function Toggle({ label, sub, on, onChange }: { label: string; sub: string; on: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -34,6 +35,15 @@ function LinkRow({ label, url, last }: { label: string; url: string; last?: bool
       accessibilityRole="link"
       onPress={() => void Linking.openURL(url).catch(() => undefined)}
       style={[styles.row, !last && styles.rowLine]}>
+      <Text style={[styles.rowLabel, styles.flex]}>{label}</Text>
+      <ChevronIcon color={colors.foam} />
+    </Tap>
+  );
+}
+
+function ActionRow({ label, onPress, last }: { label: string; onPress: () => void; last?: boolean }) {
+  return (
+    <Tap accessibilityRole="button" onPress={onPress} style={[styles.row, !last && styles.rowLine]}>
       <Text style={[styles.rowLabel, styles.flex]}>{label}</Text>
       <ChevronIcon color={colors.foam} />
     </Tap>
@@ -124,7 +134,8 @@ export function SettingsScreen({ navigation }: { navigation: any }) {
         <LinkRow label="Community rules" url={links.rules} />
         <LinkRow label="Privacy policy" url={links.privacy} />
         <LinkRow label="Contact support" url={links.support} />
-        <LinkRow label="Rate AnnoChat" url={links.playStore} last />
+        <ActionRow label="Share AnnoChat" onPress={() => void shareApp()} />
+        <ActionRow label="Rate AnnoChat" onPress={() => void rateApp()} last />
       </View>
 
       <Text style={styles.version}>AnnoChat {DeviceInfo.getVersion()}</Text>

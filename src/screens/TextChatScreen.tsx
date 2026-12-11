@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSignaling } from '../hooks/useSignaling';
 import { usePeerChat } from '../hooks/usePeerChat';
@@ -35,6 +35,20 @@ export function TextChatScreen({ navigation }: { navigation: any }) {
     void getKeywordFilterEnabled().then(setFilterOn);
   }, []);
 
+  // With the keyboard up, drop the navigation-bar inset under the composer and keep the newest message in view.
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => {
+      setKeyboardUp(true);
+      scrollRef.current?.scrollToEnd({ animated: true });
+    });
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardUp(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
   useEffect(() => {
     void signaling.connect('text');
     return () => signaling.disconnect();
@@ -54,6 +68,7 @@ export function TextChatScreen({ navigation }: { navigation: any }) {
   }, [chat.matched]);
 
   const ready = chat.matched && chat.transport !== 'none';
+  const composerPad = keyboardUp ? 10 : insets.bottom + 14;
   const maxLen = chat.transport === 'relay' ? MAX_RELAY_TEXT : MAX_INPUT_CHARS;
   const messages = chat.messages.filter((m) => m.sender !== 'system');
 
@@ -174,7 +189,7 @@ export function TextChatScreen({ navigation }: { navigation: any }) {
           <LeftCard onFind={() => chat.find()} onHome={() => navigation.goBack()} />
         </View>
       ) : (
-        <View style={[styles.composer, { paddingBottom: insets.bottom + 14 }]}>
+        <View style={[styles.composer, { paddingBottom: composerPad }]}>
           <Tap accessibilityRole="button" onPress={() => chat.next()} style={styles.next}>
             <Text style={styles.nextText}>Next</Text>
           </Tap>
@@ -201,6 +216,7 @@ export function TextChatScreen({ navigation }: { navigation: any }) {
           <IconButton
             label="Send message"
             onPress={send}
+            disabled={!ready || !input.trim()}
             background={colors.lemon}
             size={52}
             radius={18}>
