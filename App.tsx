@@ -32,16 +32,9 @@ const App = () => {
     }
   }
 
-  // const getToken = async () => {
-  //   const token = await messaging().getToken();
-  //   console.log('FCM Token:', token);
-
-  // }
-
   useEffect(() => {
     requestUserPermission();
-    // getToken();
-    registerForegroundNotificationHandler();
+    return registerForegroundNotificationHandler();
   }, []);
 
   useEffect(() => {
@@ -62,12 +55,7 @@ const App = () => {
   return (
     <SafeAreaProvider>
       <View style={styles.container}>
-        <StatusBar
-          barStyle="light-content"
-          backgroundColor="#064E3B"
-          translucent={false}
-          hidden={false}
-        />
+        <StatusBar barStyle="light-content" />
         {showWelcome ? (
           <WelcomeScreens onDone={handleDoneWelcome} />
         ) : (

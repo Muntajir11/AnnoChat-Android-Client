@@ -80,7 +80,7 @@ export const SupportFeedbackScreen: React.FC<SupportFeedbackScreenProps> = ({ na
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0A0A0F" />
+      <StatusBar barStyle="light-content" />
       <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
         <TouchableOpacity 
           style={styles.backButton}

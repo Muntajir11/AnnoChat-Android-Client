@@ -6,6 +6,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { Header } from '../components/Header';
 import { ChatWindow } from '../components/ChatWindow';
@@ -92,8 +93,9 @@ export const TextChatScreen: React.FC<TextChatScreenProps> = ({
 
   const maxLen = chat.transport === 'relay' ? MAX_RELAY_TEXT : MAX_INPUT_CHARS;
 
+  // Edge-to-edge (Android 15+) ignores adjustResize, so lift the input above the keyboard here.
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
       <Header
         isConnected={chat.matched}
         onlineUsers={signaling.online}
@@ -191,7 +193,7 @@ export const TextChatScreen: React.FC<TextChatScreenProps> = ({
           )}
         </View>
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
