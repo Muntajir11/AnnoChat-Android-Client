@@ -1,38 +1,49 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { RTCView, mediaDevices, MediaStream } from 'react-native-webrtc';
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSignaling } from '../../hooks/useSignaling';
 import { usePeerChat } from '../../hooks/usePeerChat';
 import { useAudioManager } from '../../utils/useAudioManager';
-import { useCallTiming } from './useCallTiming';
-import { CallControls } from './CallControls';
-import { CallStatus } from './CallStatus';
-import { LocalVideoDraggable } from './LocalVideoDraggable';
 import { requestCameraAndMicrophonePermissions } from '../../utils/permissions';
-import { SETTINGS_KEYS, getDefaultCamera, type CameraFacing } from '../../lib/settings';
+import { getDefaultCamera, type CameraFacing } from '../../lib/settings';
+import { useCallTiming } from './useCallTiming';
+import { LocalVideoDraggable } from './LocalVideoDraggable';
+import { Button, ConnectionBanner, GreetingBubble, IconButton, LeftCard, ReportSheet, Tap, text } from '../../ui/parts';
+import { BackIcon, CameraIcon, CameraOffIcon, CloseIcon, FlagIcon, FlipIcon, MicIcon, MicOffIcon } from '../../ui/icons';
+import { colors, fonts } from '../../ui/theme';
 
-interface VideoChatScreenProps {
-  navigation?: any;
-  onMenuPress?: () => void;
-  onChatStatusChange?: (isConnected: boolean) => void;
-  shouldAutoConnect?: boolean;
-  shouldDisconnectOnTabSwitch?: boolean;
+async function getMedia(facing: CameraFacing) {
+  const attempts = [
+    { audio: true, video: { facingMode: facing } },
+    { audio: true, video: true },
+    { audio: true, video: false },
+  ];
+  let last: unknown;
+  for (const constraints of attempts) {
+    try {
+      return (await mediaDevices.getUserMedia(constraints)) as unknown as MediaStream;
+    } catch (err) {
+      last = err;
+    }
+  }
+  throw last instanceof Error ? last : new Error('Could not access camera or microphone');
 }
 
-export const VideoChatScreen: React.FC<VideoChatScreenProps> = ({
-  onMenuPress,
-  onChatStatusChange,
-}) => {
-  const [ageOk, setAgeOk] = useState(false);
+function clock(secs: number) {
+  return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+}
+
+export function VideoChatScreen({ navigation }: { navigation: any }) {
+  const insets = useSafeAreaInsets();
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [facing, setFacing] = useState<CameraFacing>('user');
   const [isMicOn, setIsMicOn] = useState(true);
   const [isCamOn, setIsCamOn] = useState(true);
-  const [reported, setReported] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const audio = useAudioManager();
   const signaling = useSignaling();
   const chat = usePeerChat({
@@ -44,186 +55,283 @@ export const VideoChatScreen: React.FC<VideoChatScreenProps> = ({
   });
   const elapsed = useCallTiming(chat.matched);
 
+  // Open the camera check with the camera already on.
+  const started = useRef(false);
   useEffect(() => {
-    void AsyncStorage.getItem(SETTINGS_KEYS.age).then((v) => setAgeOk(v === '1'));
-    void getDefaultCamera().then(setFacing);
+    void signaling.connect('video');
+    void getDefaultCamera().then((f) => {
+      setFacing(f);
+      if (!started.current) {
+        started.current = true;
+        void startCamera(f);
+      }
+    });
+    return () => signaling.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
   }, []);
 
+  // Stop the camera and restore audio routing when leaving the screen.
+  const streamRef = useRef(localStream);
   useEffect(() => {
-    if (!ageOk) return;
-    void signaling.connect('video');
-    return () => signaling.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- connect once after age gate
-  }, [ageOk]);
+    streamRef.current = localStream;
+  }, [localStream]);
+  useEffect(
+    () => () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      void audio.restoreAudioSettings();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount only
+    [],
+  );
 
   useEffect(() => {
-    onChatStatusChange?.(chat.matched);
     if (!chat.matched) {
       setRemoteStream(null);
-      setReported(false);
+      setReporting(false);
     }
-  }, [chat.matched, onChatStatusChange]);
+  }, [chat.matched]);
 
-  async function getMedia(nextFacing: CameraFacing) {
-    const attempts = [
-      { audio: true, video: { facingMode: nextFacing } },
-      { audio: true, video: true },
-      { audio: true, video: false },
-    ];
-    let last: unknown;
-    for (const constraints of attempts) {
-      try {
-        return (await mediaDevices.getUserMedia(constraints)) as unknown as MediaStream;
-      } catch (err) {
-        last = err;
-      }
-    }
-    throw last instanceof Error ? last : new Error('Could not access camera or microphone');
-  }
-
-  async function startCamera() {
-    const ok = await requestCameraAndMicrophonePermissions();
-    if (!ok) {
-      setMediaError('Camera or microphone permission was denied.');
-      return null;
-    }
-    await audio.setupAudioForVideoCall();
+  async function startCamera(f: CameraFacing = facing) {
+    setAsking(true);
     try {
-      const stream = await getMedia(facing);
+      const ok = await requestCameraAndMicrophonePermissions();
+      if (!ok) {
+        setMediaError('Camera or microphone permission was denied. You can allow it in Android settings.');
+        return null;
+      }
+      await audio.setupAudioForVideoCall();
+      const stream = await getMedia(f);
       setLocalStream(stream);
+      setIsMicOn(true);
+      setIsCamOn(true);
       setMediaError(null);
       return stream;
     } catch (err) {
-      setMediaError(err instanceof Error ? err.message : 'Could not start camera');
+      setMediaError(err instanceof Error ? err.message : 'Could not start the camera');
       return null;
+    } finally {
+      setAsking(false);
     }
   }
 
-  async function acceptAge() {
-    await AsyncStorage.setItem(SETTINGS_KEYS.age, '1');
-    setAgeOk(true);
+  async function flip() {
+    const next = facing === 'user' ? 'environment' : 'user';
+    try {
+      const stream = await getMedia(next);
+      stream.getAudioTracks().forEach((t) => (t.enabled = isMicOn));
+      stream.getVideoTracks().forEach((t) => (t.enabled = isCamOn));
+      const v = stream.getVideoTracks()[0];
+      const a = stream.getAudioTracks()[0];
+      if (v) await chat.replaceTrack(v);
+      if (a) await chat.replaceTrack(a);
+      localStream?.getTracks().forEach((t) => t.stop());
+      setFacing(next);
+      setLocalStream(stream);
+      setMediaError(null);
+    } catch (err) {
+      setMediaError(err instanceof Error ? err.message : 'Could not switch camera');
+    }
   }
 
-  function stopStream() {
-    localStream?.getTracks().forEach((t) => t.stop());
-    setLocalStream(null);
-    setRemoteStream(null);
-    void audio.restoreAudioSettings();
-  }
+  const toggleMic = () => {
+    localStream?.getAudioTracks().forEach((t) => (t.enabled = !isMicOn));
+    setIsMicOn((v) => !v);
+  };
+  const toggleCam = () => {
+    localStream?.getVideoTracks().forEach((t) => (t.enabled = !isCamOn));
+    setIsCamOn((v) => !v);
+  };
 
-  if (!ageOk) {
+  const start = async () => {
+    const stream = localStream || (await startCamera());
+    if (stream) chat.find();
+  };
+
+  const goHome = () => {
+    if (chat.matched) chat.leave();
+    else if (chat.searching) chat.cancel();
+    navigation.goBack();
+  };
+
+  const banner = <ConnectionBanner status={signaling.status} onReconnect={() => void signaling.reconnect()} />;
+  const micLabel = isMicOn ? 'Mute microphone' : 'Unmute microphone';
+
+  // In a call, or the stranger just left: their video fills the screen.
+  if (chat.matched || chat.peerLeft) {
     return (
-      <View style={styles.gate}>
-        <Text style={styles.gateTitle}>You must be 18+</Text>
-        <Text style={styles.gateBody}>Video chat is only for adults. Confirm you are 18 or older.</Text>
-        <TouchableOpacity style={styles.find} onPress={() => void acceptAge()}>
-          <Text style={styles.findText}>I am 18 or older</Text>
-        </TouchableOpacity>
+      <View style={styles.call}>
+        {remoteStream ? (
+          <RTCView streamURL={remoteStream.toURL()} style={StyleSheet.absoluteFill} objectFit="cover" />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, styles.callEmpty]}>
+            {!chat.peerLeft && (
+              <Text style={[text.body, styles.centerText]} accessibilityLiveRegion="polite">
+                {chat.connectFailed ? "We couldn't connect you two. Tap Next to try someone else." : 'Connecting…'}
+              </Text>
+            )}
+          </View>
+        )}
+        <View style={[styles.callTop, { top: insets.top + 12 }]}>
+          <Text style={styles.chip}>Stranger</Text>
+          {chat.matched && (
+            <Text style={[styles.chip, styles.time]} accessibilityLabel={`Call time ${clock(elapsed)}`}>
+              {clock(elapsed)}
+            </Text>
+          )}
+          <View style={styles.flex} />
+          {chat.matched && (
+            <IconButton label="Report this person" onPress={() => setReporting(true)} background={colors.scrim}>
+              <FlagIcon />
+            </IconButton>
+          )}
+        </View>
+        <LocalVideoDraggable stream={localStream} mirror={facing === 'user'} bottom={insets.bottom + 124} />
+        {chat.peerLeft ? (
+          <View style={[styles.callBottom, { bottom: insets.bottom + 26 }]}>
+            <LeftCard onFind={() => chat.find()} onHome={goHome} />
+          </View>
+        ) : (
+          <View style={[styles.callBottom, styles.controls, { bottom: insets.bottom + 28 }]}>
+            <IconButton label="Leave video chat" onPress={() => chat.leave()} background={colors.scrim} size={56} radius={18}>
+              <CloseIcon />
+            </IconButton>
+            <IconButton label={micLabel} selected={!isMicOn} onPress={toggleMic} background={colors.scrim} size={56} radius={18}>
+              {isMicOn ? <MicIcon /> : <MicOffIcon />}
+            </IconButton>
+            <IconButton label="Flip camera" onPress={() => void flip()} background={colors.scrim} size={56} radius={18}>
+              <FlipIcon />
+            </IconButton>
+            <Tap accessibilityRole="button" onPress={() => chat.next()} style={styles.next}>
+              <Text style={styles.nextText}>Next</Text>
+            </Tap>
+          </View>
+        )}
+        <ReportSheet
+          visible={reporting}
+          onCancel={() => setReporting(false)}
+          onReport={(reason) => {
+            chat.report(reason);
+            setReporting(false);
+            chat.next();
+          }}
+        />
       </View>
     );
   }
 
+  // Camera check, and the wait while we find someone.
+  const connecting = signaling.status !== 'ready';
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={onMenuPress} style={styles.menu}>
-          <Ionicons name="menu" size={22} color="#fff" />
-        </TouchableOpacity>
-        <Text style={styles.title}>Video Chat</Text>
-        <Text style={styles.online}>{signaling.online} online (incl. you)</Text>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + 28 }]}>
+      {banner}
+      <View style={styles.topLeft}>
+        <IconButton label="Back to home" onPress={goHome} background="transparent">
+          <BackIcon />
+        </IconButton>
       </View>
-      {(signaling.status === 'closed' || signaling.status === 'reconnecting') && (
-        <TouchableOpacity onPress={() => void signaling.reconnect()} style={styles.menu}>
-          <Text style={styles.online}>Reconnect</Text>
-        </TouchableOpacity>
-      )}
-      <View style={styles.stage}>
-        {remoteStream ? (
-          <RTCView streamURL={remoteStream.toURL()} style={styles.remote} objectFit="cover" />
-        ) : (
-          <CallStatus
-            searching={chat.searching}
-            matched={chat.matched}
-            error={mediaError || signaling.error}
-            elapsed={elapsed}
-          />
+      <View style={styles.previewWrap}>
+        <View style={styles.preview}>
+          {localStream && isCamOn ? (
+            <RTCView streamURL={localStream.toURL()} style={StyleSheet.absoluteFill} objectFit="cover" mirror={facing === 'user'} />
+          ) : (
+            <View style={styles.previewEmpty}>
+              {localStream ? (
+                <Text style={[text.body, styles.centerText]}>Your camera is off</Text>
+              ) : (
+                <>
+                  <Text style={[text.body, styles.centerText]}>
+                    {mediaError || 'We need your camera and microphone for video chat.'}
+                  </Text>
+                  <Button label="Allow camera" variant="white" onPress={() => void startCamera()} disabled={asking} style={styles.allow} />
+                </>
+              )}
+            </View>
+          )}
+          {chat.searching && (
+            <View style={styles.searchOverlay}>
+              <GreetingBubble scale={0.75} />
+            </View>
+          )}
+        </View>
+        {localStream && (
+          <View style={styles.previewControls}>
+            <IconButton label={micLabel} selected={!isMicOn} onPress={toggleMic} background={colors.sea} size={56} radius={18}>
+              {isMicOn ? <MicIcon /> : <MicOffIcon />}
+            </IconButton>
+            <IconButton
+              label={isCamOn ? 'Turn camera off' : 'Turn camera on'}
+              selected={!isCamOn}
+              onPress={toggleCam}
+              background={colors.sea}
+              size={56}
+              radius={18}>
+              {isCamOn ? <CameraIcon /> : <CameraOffIcon />}
+            </IconButton>
+            <IconButton label="Flip camera" onPress={() => void flip()} background={colors.sea} size={56} radius={18}>
+              <FlipIcon />
+            </IconButton>
+          </View>
         )}
-        <LocalVideoDraggable stream={localStream} />
       </View>
-      <CallControls
-        isMicOn={isMicOn}
-        isCamOn={isCamOn}
-        showLeave={chat.matched}
-        onToggleMic={() => {
-          localStream?.getAudioTracks().forEach((t) => {
-            t.enabled = !t.enabled;
-          });
-          setIsMicOn((v) => !v);
-        }}
-        onToggleCam={() => {
-          localStream?.getVideoTracks().forEach((t) => {
-            t.enabled = !t.enabled;
-          });
-          setIsCamOn((v) => !v);
-        }}
-        onFlip={async () => {
-          const next = facing === 'user' ? 'environment' : 'user';
-          try {
-            const stream = await getMedia(next);
-            const video = stream.getVideoTracks()[0];
-            const audioTrack = stream.getAudioTracks()[0];
-            if (video) await chat.replaceTrack(video);
-            if (audioTrack) await chat.replaceTrack(audioTrack);
-            localStream?.getTracks().forEach((t) => t.stop());
-            setFacing(next);
-            setLocalStream(stream);
-            setMediaError(null);
-          } catch (err) {
-            setMediaError(err instanceof Error ? err.message : 'Could not switch camera');
-          }
-        }}
-        onLeave={() => {
-          stopStream();
-          chat.leave();
-        }}
-        onFind={async () => {
-          const stream = localStream || (await startCamera());
-          if (!stream) return;
-          if (signaling.status !== 'ready') await signaling.connect('video');
-          chat.find();
-        }}
-        onCancel={() => chat.cancel()}
-        onReport={() => {
-          if (reported) return;
-          chat.report('user');
-          setReported(true);
-        }}
-        searching={chat.searching}
-        matched={chat.matched}
-        ready={signaling.status === 'ready'}
-      />
+      <View style={styles.pad}>
+        <Text style={[text.display, styles.title]} accessibilityRole="header" accessibilityLiveRegion="polite">
+          {chat.searching ? 'Finding someone…' : localStream ? 'Looking good?' : 'Video chat'}
+        </Text>
+        <Text style={[text.body, styles.sub]}>
+          {(localStream && mediaError) ||
+            chat.chatError ||
+            signaling.error ||
+            (chat.searching
+              ? 'This usually takes a few seconds.'
+              : "The stranger sees you only once you're matched. Tap Next anytime to leave.")}
+        </Text>
+        <View style={styles.cta}>
+          {chat.searching ? (
+            <Button label="Cancel" variant="plain" onPress={() => chat.cancel()} />
+          ) : (
+            <Button
+              label={connecting ? 'Connecting…' : 'Start video chat'}
+              onPress={() => void start()}
+              disabled={connecting || asking}
+            />
+          )}
+        </View>
+      </View>
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#020617' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 12,
-    gap: 12,
+  root: { flex: 1, backgroundColor: colors.sea },
+  flex: { flex: 1 },
+  topLeft: { paddingHorizontal: 12, paddingTop: 8 },
+  pad: { paddingHorizontal: 20 },
+  previewWrap: { flex: 1, marginHorizontal: 20, marginTop: 8, marginBottom: 36 },
+  preview: { flex: 1, borderRadius: 28, overflow: 'hidden', backgroundColor: colors.sea2 },
+  previewEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 16 },
+  allow: { height: 48, borderRadius: 16 },
+  searchOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(11,79,92,0.7)', alignItems: 'center', justifyContent: 'center' },
+  previewControls: { position: 'absolute', bottom: -28, alignSelf: 'center', flexDirection: 'row', gap: 10 },
+  centerText: { textAlign: 'center' },
+  title: { fontSize: 32, lineHeight: 38 },
+  sub: { marginTop: 6 },
+  cta: { marginTop: 20 },
+  call: { flex: 1, backgroundColor: colors.sea2 },
+  callEmpty: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  callTop: { position: 'absolute', left: 14, right: 14, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  chip: {
+    backgroundColor: colors.scrim,
+    color: colors.white,
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    overflow: 'hidden',
   },
-  menu: { padding: 8 },
-  title: { color: '#fff', fontSize: 18, fontWeight: '700', flex: 1 },
-  online: { color: '#94A3B8', fontSize: 12 },
-  stage: { flex: 1, backgroundColor: '#000' },
-  remote: { flex: 1 },
-  gate: { flex: 1, backgroundColor: '#020617', justifyContent: 'center', padding: 24, gap: 16 },
-  gateTitle: { color: '#fff', fontSize: 24, fontWeight: '700' },
-  gateBody: { color: '#94A3B8', fontSize: 16 },
-  find: { backgroundColor: '#fff', padding: 14, borderRadius: 12, alignItems: 'center' },
-  findText: { color: '#000', fontWeight: '700' },
+  time: { fontFamily: fonts.medium, fontSize: 14, fontVariant: ['tabular-nums'] },
+  callBottom: { position: 'absolute', left: 14, right: 14 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  next: { flex: 1, height: 56, borderRadius: 18, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  nextText: { fontFamily: fonts.bold, color: colors.ink, fontSize: 17 },
 });
