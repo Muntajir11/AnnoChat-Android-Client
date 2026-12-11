@@ -62,12 +62,7 @@ const App = () => {
   return (
     <SafeAreaProvider>
       <View style={styles.container}>
-        <StatusBar
-          barStyle="light-content"
-          backgroundColor="#064E3B"
-          translucent={false}
-          hidden={false}
-        />
+        <StatusBar barStyle="light-content" />
         {showWelcome ? (
           <WelcomeScreens onDone={handleDoneWelcome} />
         ) : (

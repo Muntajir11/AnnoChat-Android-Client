@@ -45,7 +45,7 @@ export function createPeer(ice: { urls: string }[], isCaller: boolean, h: PeerHa
     channel = ch;
     (ch as unknown as { onopen: () => void }).onopen = () => h.onChannelOpen();
     (ch as unknown as { onclose: () => void }).onclose = () => h.onChannelClosed();
-    (ch as unknown as { onmessage: (e: MessageEvent) => void }).onmessage = (e) => {
+    (ch as unknown as { onmessage: (e: { data: unknown }) => void }).onmessage = (e) => {
       try {
         h.onChannelMessage(JSON.parse(String(e.data)));
       } catch {

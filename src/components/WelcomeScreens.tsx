@@ -9,9 +9,10 @@ import {
   Dimensions,
   Animated,
   StatusBar,
-  SafeAreaView,
   ScrollView,
+  FlatList,
 } from "react-native"
+import { SafeAreaView } from "react-native-safe-area-context"
 import { PanGestureHandler, State, GestureHandlerRootView } from "react-native-gesture-handler"
 import { Svg, Path, Circle } from "react-native-svg"
 import StaticBackground from "./static-background"
@@ -229,7 +230,7 @@ const WelcomeScreens = ({ onDone }: { onDone: () => void }) => {
   const [showTerms, setShowTerms] = useState(false)
 
   const scrollX = useRef(new Animated.Value(0)).current
-  const flatListRef = useRef<Animated.FlatList<any>>(null)
+  const flatListRef = useRef<FlatList>(null)
 
   useEffect(() => {
     if (!showTerms && flatListRef.current) {
@@ -291,7 +292,7 @@ const WelcomeScreens = ({ onDone }: { onDone: () => void }) => {
   return (
     <GestureHandlerRootView style={styles.container}>
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
+        <StatusBar barStyle="light-content" />
         <View style={styles.background}>
           <TouchableOpacity
             style={styles.skipButton}
