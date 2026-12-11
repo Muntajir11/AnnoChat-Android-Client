@@ -102,8 +102,8 @@ export function SettingsScreen({ navigation }: { navigation: any }) {
           }}
         />
         <Toggle
-          label="Match alerts"
-          sub="Get a notification when you are matched."
+          label="Notifications"
+          sub="News and updates from AnnoChat."
           on={alerts}
           onChange={(v) => {
             setAlerts(v);
