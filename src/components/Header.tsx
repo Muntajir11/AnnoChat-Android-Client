@@ -14,7 +14,7 @@ export const Header: React.FC<HeaderProps> = ({ isConnected: _isConnected, onlin
   const insets = useSafeAreaInsets()
 
   const openWebsite = () => {
-    Linking.openURL("https://annochat.me").catch((err) => {
+    Linking.openURL("https://annnochat.me").catch((err) => {
       console.error("Failed to open URL:", err)
     })
   }

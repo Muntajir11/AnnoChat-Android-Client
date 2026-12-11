@@ -111,7 +111,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({ isVisible, onClose, navi
             {/* Privacy Policy */}
             <TouchableHighlight 
               style={styles.menuItem} 
-              onPress={() => handleExternalLink("https://annochat.me")} 
+              onPress={() => handleExternalLink("https://annnochat.me/privacy")} 
               activeOpacity={0.8}
               underlayColor="rgba(255, 255, 255, 0.08)"
             >
@@ -127,7 +127,7 @@ export const SideDrawer: React.FC<SideDrawerProps> = ({ isVisible, onClose, navi
             {/* Terms of Service */}
             <TouchableHighlight 
               style={styles.menuItem} 
-              onPress={() => handleExternalLink("https://annochat.me")} 
+              onPress={() => handleExternalLink("https://annnochat.me/#rules")} 
               activeOpacity={0.8}
               underlayColor="rgba(255, 255, 255, 0.08)"
             >

@@ -94,7 +94,8 @@ export function usePeerChat({
       });
       if (streamRef.current) peer.addStream(streamRef.current);
       peerRef.current = peer;
-      if (isCaller) void peer.createOffer();
+      // If WebRTC negotiation throws, fall back to the server relay instead of hanging.
+      if (isCaller) peer.createOffer().catch(() => requestP2pFailed());
       fallbackTimer.current = armP2pFallback(() => requestP2pFailed(), () => opened.current);
     },
     [clearPeer, emit, requestP2pFailed],
@@ -141,7 +142,9 @@ export function usePeerChat({
           startPeer(msg.d.role === 'caller');
           break;
         case 'signal':
-          void peerRef.current?.accept(msg.d.kind as 'offer' | 'answer' | 'ice', msg.d.payload);
+          peerRef.current
+            ?.accept(msg.d.kind as 'offer' | 'answer' | 'ice', msg.d.payload)
+            .catch(() => requestP2pFailed());
           break;
         case 'relay-enabled':
           setTransport('relay');
@@ -182,7 +185,7 @@ export function usePeerChat({
           break;
       }
     });
-  }, [onFrame, startPeer, clearPeer]);
+  }, [onFrame, startPeer, clearPeer, requestP2pFailed]);
 
   const sendMessage = useCallback(
     (text: string) => {

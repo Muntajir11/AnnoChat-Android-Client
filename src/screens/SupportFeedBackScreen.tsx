@@ -170,7 +170,7 @@ export const SupportFeedbackScreen: React.FC<SupportFeedbackScreenProps> = ({ na
 
             <TouchableOpacity 
               style={styles.contactItem}
-              onPress={() => Linking.openURL('https://annochat.me')}
+              onPress={() => Linking.openURL('https://annnochat.me')}
               activeOpacity={0.8}>
               <View style={styles.contactIconContainer}>
                 <Ionicons name="globe" size={18} color="#FF6B6B" />

@@ -132,13 +132,13 @@ export const AboutScreen: React.FC<AboutScreenProps> = ({ navigation }) => {
               Email: annochat.social@gmail.com{'\n'}
             </Text>
             <TouchableOpacity 
-              onPress={() => Linking.openURL('https://annochat.me/')}
+              onPress={() => Linking.openURL('https://annnochat.me')}
               style={styles.linkButton}
               activeOpacity={0.8}>
               <View style={styles.linkIconContainer}>
                 <Ionicons name="globe" size={16} color="#4CAF50" />
               </View>
-              <Text style={styles.linkText}>Visit annochat.me</Text>
+              <Text style={styles.linkText}>Visit annnochat.me</Text>
               <Ionicons name="arrow-forward" size={14} color="#4CAF50" />
             </TouchableOpacity>
           </View>
