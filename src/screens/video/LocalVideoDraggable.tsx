@@ -1,17 +1,26 @@
 import React, { useRef } from 'react';
 import { Animated, PanResponder, StyleSheet } from 'react-native';
 import { RTCView, MediaStream } from 'react-native-webrtc';
+import { colors } from '../../ui/theme';
 
-export function LocalVideoDraggable({ stream }: { stream: MediaStream | null }) {
-  const pos = useRef(new Animated.ValueXY({ x: 16, y: 16 })).current;
+/** Your camera in a small window over the stranger's video. Drag it out of the way. */
+export function LocalVideoDraggable({
+  stream,
+  mirror,
+  bottom,
+}: {
+  stream: MediaStream | null;
+  mirror: boolean;
+  bottom: number;
+}) {
+  const pos = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const pan = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onPanResponderMove: Animated.event([null, { dx: pos.x, dy: pos.y }], { useNativeDriver: false }),
       onPanResponderGrant: () => {
-        pos.setOffset({ x: (pos.x as any)._value, y: (pos.y as any)._value });
-        pos.setValue({ x: 0, y: 0 });
+        pos.extractOffset();
       },
+      onPanResponderMove: Animated.event([null, { dx: pos.x, dy: pos.y }], { useNativeDriver: false }),
       onPanResponderRelease: () => pos.flattenOffset(),
     }),
   ).current;
@@ -19,8 +28,11 @@ export function LocalVideoDraggable({ stream }: { stream: MediaStream | null }) 
   if (!stream) return null;
 
   return (
-    <Animated.View style={[styles.pip, { transform: pos.getTranslateTransform() }]} {...pan.panHandlers}>
-      <RTCView streamURL={stream.toURL()} style={styles.video} objectFit="cover" />
+    <Animated.View
+      accessibilityLabel="Your camera"
+      style={[styles.pip, { bottom, transform: pos.getTranslateTransform() }]}
+      {...pan.panHandlers}>
+      <RTCView streamURL={stream.toURL()} style={styles.video} objectFit="cover" mirror={mirror} zOrder={1} />
     </Animated.View>
   );
 }
@@ -28,12 +40,14 @@ export function LocalVideoDraggable({ stream }: { stream: MediaStream | null }) 
 const styles = StyleSheet.create({
   pip: {
     position: 'absolute',
-    width: 120,
-    height: 160,
-    borderRadius: 12,
+    right: 14,
+    width: 108,
+    height: 150,
+    borderRadius: 20,
     overflow: 'hidden',
-    right: 16,
-    bottom: 16,
+    borderWidth: 3,
+    borderColor: colors.lemon,
+    backgroundColor: colors.sea2,
   },
   video: { flex: 1 },
 });

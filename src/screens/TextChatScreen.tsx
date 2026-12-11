@@ -1,51 +1,35 @@
-import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-} from 'react-native';
-import { Header } from '../components/Header';
-import { ChatWindow } from '../components/ChatWindow';
-import { MessageInput } from '../components/MessageInput';
+import React, { useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSignaling } from '../hooks/useSignaling';
 import { usePeerChat } from '../hooks/usePeerChat';
 import { filterText } from '../lib/filter';
 import { getKeywordFilterEnabled } from '../lib/settings';
 import { MAX_INPUT_CHARS, MAX_RELAY_TEXT } from '../lib/protocol';
-import type { Message } from '../../types';
+import {
+  Button,
+  ConnectionBanner,
+  GreetingBubble,
+  IconButton,
+  LeftCard,
+  ReportSheet,
+  StrangerAvatar,
+  Tap,
+  text,
+} from '../ui/parts';
+import { BackIcon, FlagIcon, SendIcon } from '../ui/icons';
+import { colors, fonts } from '../ui/theme';
 
-interface TextChatScreenProps {
-  navigation: any;
-  onMenuPress?: () => void;
-  onChatStatusChange?: (isConnected: boolean) => void;
-}
-
-function connectionLabel(status: string) {
-  if (status === 'ready') return 'Online';
-  if (status === 'connecting') return 'Connecting…';
-  if (status === 'reconnecting') return 'Reconnecting…';
-  if (status === 'closed') return 'Offline';
-  return 'Idle';
-}
-
-export const TextChatScreen: React.FC<TextChatScreenProps> = ({
-  navigation,
-  onMenuPress,
-  onChatStatusChange,
-}) => {
+export function TextChatScreen({ navigation }: { navigation: any }) {
+  const insets = useSafeAreaInsets();
   const [filterOn, setFilterOn] = useState(true);
-  const [reported, setReported] = useState(false);
+  const [input, setInput] = useState('');
+  const [reporting, setReporting] = useState(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const autoStarted = useRef(false);
   const signaling = useSignaling();
-  const chat = usePeerChat({
-    send: signaling.send,
-    onFrame: signaling.onFrame,
-    mode: 'text',
-  });
+  const chat = usePeerChat({ send: signaling.send, onFrame: signaling.onFrame, mode: 'text' });
 
   useEffect(() => {
     void getKeywordFilterEnabled().then(setFilterOn);
@@ -57,159 +41,264 @@ export const TextChatScreen: React.FC<TextChatScreenProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- connect once per mount
   }, []);
 
+  // People came here from "Start text chat", so start looking as soon as we're connected.
   useEffect(() => {
-    onChatStatusChange?.(chat.matched);
-  }, [chat.matched, onChatStatusChange]);
+    if (signaling.status === 'ready' && !autoStarted.current) {
+      autoStarted.current = true;
+      chat.find();
+    }
+  }, [signaling.status, chat]);
 
   useEffect(() => {
-    if (!chat.matched) setReported(false);
+    if (!chat.matched) setReporting(false);
   }, [chat.matched]);
 
-  const find = async () => {
-    if (signaling.status !== 'ready') {
-      await signaling.connect('text');
-    }
-    chat.find();
-  };
-
-  const skip = () => {
-    chat.leave();
-  };
-
-  const messages: Message[] = chat.messages.map((m) => ({
-    id: m.id,
-    text: m.sender === 'stranger' ? filterText(m.text, filterOn) : m.text,
-    sender: m.sender === 'you' ? 'user' : m.sender === 'system' ? 'system' : 'stranger',
-    timestamp: new Date(),
-  }));
-
-  const status = chat.matched
-    ? chat.connectFailed
-      ? 'Couldn’t connect'
-      : 'Matched'
-    : chat.searching
-      ? 'Searching'
-      : chat.chatError || signaling.error || connectionLabel(signaling.status);
-
+  const ready = chat.matched && chat.transport !== 'none';
   const maxLen = chat.transport === 'relay' ? MAX_RELAY_TEXT : MAX_INPUT_CHARS;
+  const messages = chat.messages.filter((m) => m.sender !== 'system');
+
+  const leaveAndGoHome = () => {
+    if (chat.matched) chat.leave();
+    else if (chat.searching) chat.cancel();
+    navigation.goBack();
+  };
+
+  const send = () => {
+    const t = input.trim();
+    if (!ready || !t) return;
+    chat.sendTyping(false);
+    if (chat.sendMessage(t)) setInput('');
+  };
+
+  const banner = <ConnectionBanner status={signaling.status} onReconnect={() => void signaling.reconnect()} />;
+
+  // Before a match: connecting, searching, or idle after Cancel.
+  if (!chat.matched && !chat.peerLeft) {
+    const connecting = signaling.status !== 'ready';
+    return (
+      <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom + 24 }]}>
+        {banner}
+        <View style={styles.topLeft}>
+          <IconButton label="Back to home" onPress={leaveAndGoHome} background="transparent">
+            <BackIcon />
+          </IconButton>
+        </View>
+        <View style={styles.center}>
+          <GreetingBubble cycling={chat.searching} />
+          <Text style={[text.display, styles.waitTitle]} accessibilityRole="header" accessibilityLiveRegion="polite">
+            {chat.searching ? 'Finding someone…' : connecting ? 'Connecting…' : 'Ready when you are'}
+          </Text>
+          <Text style={[text.body, styles.waitBody]}>
+            {chat.chatError ||
+              signaling.error ||
+              (chat.searching
+                ? 'This usually takes a few seconds.'
+                : "You'll be matched with one random person. Tap Next anytime to meet someone else.")}
+          </Text>
+        </View>
+        <View style={styles.pad}>
+          {chat.searching ? (
+            <Button label="Cancel" variant="plain" onPress={() => chat.cancel()} />
+          ) : (
+            <Button label="Find someone" onPress={() => chat.find()} disabled={connecting} />
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  const status = chat.peerLeft
+    ? 'Left the chat'
+    : chat.connectFailed
+      ? "Couldn't connect"
+      : chat.transport === 'none'
+        ? 'Connecting…'
+        : chat.peerTyping
+          ? 'Typing…'
+          : 'Online';
 
   // Edge-to-edge (Android 15+) ignores adjustResize, so lift the input above the keyboard here.
   return (
-    <KeyboardAvoidingView style={styles.container} behavior="padding">
-      <Header
-        isConnected={chat.matched}
-        onlineUsers={signaling.online}
-        status={status}
-        onMenuPress={onMenuPress}
-      />
-      {chat.matched ? (
-        <>
-          <ChatWindow messages={messages} isTyping={chat.peerTyping} />
-          {chat.connectFailed ? (
-            <View style={styles.idle}>
-              <Text style={styles.idleText}>Couldn’t connect — find someone else.</Text>
-              <TouchableOpacity style={styles.cancel} onPress={skip}>
-                <Text style={styles.cancelText}>Skip</Text>
-              </TouchableOpacity>
-            </View>
-          ) : chat.transport === 'none' ? (
-            <View style={styles.connectingRow}>
-              <Text style={styles.idleText}>Connecting…</Text>
-              <TouchableOpacity style={styles.cancel} onPress={skip}>
-                <Text style={styles.cancelText}>Skip</Text>
-              </TouchableOpacity>
-            </View>
+    <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top }]} behavior="padding">
+      {banner}
+      <View style={styles.header}>
+        <IconButton label="Leave chat" onPress={leaveAndGoHome} background="transparent">
+          <BackIcon />
+        </IconButton>
+        <StrangerAvatar />
+        <View style={styles.headerText}>
+          <Text style={styles.name}>Stranger</Text>
+          <Text style={styles.status} accessibilityLiveRegion="polite">
+            {status}
+          </Text>
+        </View>
+        {chat.matched && (
+          <IconButton label="Report this person" onPress={() => setReporting(true)}>
+            <FlagIcon />
+          </IconButton>
+        )}
+      </View>
+
+      <ScrollView
+        ref={scrollRef}
+        style={[styles.list, chat.peerLeft && styles.faded]}
+        contentContainerStyle={styles.listContent}
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+        keyboardShouldPersistTaps="handled">
+        <Text style={styles.intro}>You're chatting with a random stranger</Text>
+        {chat.connectFailed && (
+          <Text style={styles.intro}>We couldn't connect you two. Tap Next to try someone else.</Text>
+        )}
+        {messages.map((m) =>
+          m.sender === 'you' ? (
+            <Text key={m.id} style={[styles.msg, styles.mine]}>
+              {m.text}
+            </Text>
           ) : (
-            <>
-              <TouchableOpacity
-                style={styles.report}
-                disabled={reported}
-                onPress={() => {
-                  chat.report('user');
-                  setReported(true);
-                }}
-              >
-                <Text style={styles.reportText}>{reported ? 'Reported' : 'Report'}</Text>
-              </TouchableOpacity>
-              <MessageInput
-                maxLength={maxLen}
-                onSendMessage={(text) => {
-                  chat.sendTyping(false);
-                  chat.sendMessage(text);
-                }}
-                onChangeText={(text) => {
-                  chat.sendTyping(text.length > 0);
-                  if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-                  typingTimeoutRef.current = setTimeout(() => chat.sendTyping(false), 1500);
-                }}
-                onSkip={skip}
-              />
-            </>
-          )}
-        </>
+            <Text key={m.id} style={[styles.msg, styles.theirs]}>
+              {filterText(m.text, filterOn)}
+            </Text>
+          ),
+        )}
+        {chat.peerTyping && chat.matched && (
+          <View style={styles.typing} accessibilityLabel="Stranger is typing">
+            <View style={styles.typingDot} />
+            <View style={[styles.typingDot, styles.dot2]} />
+            <View style={[styles.typingDot, styles.dot3]} />
+          </View>
+        )}
+      </ScrollView>
+
+      {chat.peerLeft ? (
+        <View style={[styles.leftWrap, { paddingBottom: insets.bottom + 26 }]}>
+          <LeftCard onFind={() => chat.find()} onHome={() => navigation.goBack()} />
+        </View>
       ) : (
-        <View style={styles.idle}>
-          {messages.length > 0 && (
-            <View style={styles.history}>
-              <ChatWindow messages={messages} isTyping={false} />
-            </View>
-          )}
-          {chat.searching ? (
-            <>
-              <ActivityIndicator color="#10B981" size="large" />
-              <Text style={styles.idleText}>Finding someone…</Text>
-              <TouchableOpacity style={styles.cancel} onPress={() => chat.cancel()}>
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <Text style={styles.idleText}>
-                {chat.chatError ||
-                  signaling.error ||
-                  'Press Find to start a new chat. Matches do not restart on their own.'}
-              </Text>
-              <Text style={styles.meta}>
-                {signaling.online} online (incl. you) · {connectionLabel(signaling.status)}
-              </Text>
-              {(signaling.status === 'closed' || signaling.status === 'reconnecting') && (
-                <TouchableOpacity style={styles.find} onPress={() => void signaling.reconnect()}>
-                  <Text style={styles.findText}>Reconnect</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                style={styles.find}
-                onPress={() => void find()}
-                disabled={signaling.status === 'connecting' || signaling.status === 'reconnecting'}
-              >
-                <Text style={styles.findText}>
-                  {signaling.status === 'connecting' ? 'Connecting…' : 'Find'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()}>
-                <Text style={styles.backText}>Back</Text>
-              </TouchableOpacity>
-            </>
-          )}
+        <View style={[styles.composer, { paddingBottom: insets.bottom + 14 }]}>
+          <Tap accessibilityRole="button" onPress={() => chat.next()} style={styles.next}>
+            <Text style={styles.nextText}>Next</Text>
+          </Tap>
+          <View style={styles.field}>
+            <TextInput
+              value={input}
+              onChangeText={(v) => {
+                setInput(v);
+                chat.sendTyping(v.length > 0);
+                if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+                typingTimeoutRef.current = setTimeout(() => chat.sendTyping(false), 1500);
+              }}
+              onSubmitEditing={send}
+              submitBehavior="submit"
+              returnKeyType="send"
+              editable={ready}
+              maxLength={maxLen}
+              placeholder={ready ? 'Message' : 'Connecting…'}
+              placeholderTextColor={colors.mist}
+              accessibilityLabel="Message"
+              style={styles.input}
+            />
+          </View>
+          <IconButton
+            label="Send message"
+            onPress={send}
+            background={colors.lemon}
+            size={52}
+            radius={18}>
+            <SendIcon color={colors.ink} />
+          </IconButton>
         </View>
       )}
+
+      <ReportSheet
+        visible={reporting}
+        onCancel={() => setReporting(false)}
+        onReport={(reason) => {
+          chat.report(reason);
+          setReporting(false);
+          chat.next();
+        }}
+      />
     </KeyboardAvoidingView>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0A0A0F' },
-  idle: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
-  idleText: { color: '#CBD5E1', textAlign: 'center', fontSize: 16 },
-  meta: { color: '#64748B', fontSize: 12, textAlign: 'center' },
-  find: { backgroundColor: '#10B981', paddingHorizontal: 28, paddingVertical: 14, borderRadius: 24 },
-  findText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  cancel: { backgroundColor: '#DC2626', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 20 },
-  cancelText: { color: '#fff', fontWeight: '600' },
-  back: { padding: 8 },
-  backText: { color: '#94A3B8' },
-  report: { alignSelf: 'center', padding: 8 },
-  reportText: { color: '#94A3B8', fontSize: 12 },
-  connectingRow: { alignItems: 'center', gap: 12, padding: 16 },
-  history: { maxHeight: 180, width: '100%', opacity: 0.7 },
+  root: { flex: 1, backgroundColor: colors.sea },
+  topLeft: { paddingHorizontal: 12, paddingTop: 8 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  waitTitle: { fontSize: 40, lineHeight: 46, marginTop: 40, textAlign: 'center' },
+  waitBody: { fontSize: 17, lineHeight: 24, marginTop: 10, textAlign: 'center' },
+  pad: { paddingHorizontal: 24 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  headerText: { flex: 1, minWidth: 0 },
+  name: { fontFamily: fonts.bold, color: colors.white, fontSize: 17 },
+  status: { fontFamily: fonts.regular, color: colors.foam, fontSize: 13, marginTop: 1 },
+  list: { flex: 1 },
+  faded: { opacity: 0.75 },
+  listContent: { paddingHorizontal: 14, paddingVertical: 18, gap: 10 },
+  intro: { alignSelf: 'center', textAlign: 'center', fontFamily: fonts.regular, color: colors.foam, fontSize: 13, marginBottom: 4 },
+  msg: {
+    maxWidth: '78%',
+    paddingHorizontal: 15,
+    paddingVertical: 11,
+    fontFamily: fonts.regular,
+    fontSize: 16,
+    lineHeight: 22,
+    overflow: 'hidden',
+  },
+  mine: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.lemon,
+    color: colors.ink,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 6,
+  },
+  theirs: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.sea2,
+    color: colors.white,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomRightRadius: 20,
+    borderBottomLeftRadius: 6,
+  },
+  typing: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    gap: 5,
+    backgroundColor: colors.sea2,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomRightRadius: 20,
+    borderBottomLeftRadius: 6,
+  },
+  typingDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.white },
+  dot2: { opacity: 0.6 },
+  dot3: { opacity: 0.3 },
+  leftWrap: { paddingHorizontal: 12 },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  next: { height: 52, paddingHorizontal: 18, borderRadius: 18, backgroundColor: colors.white, justifyContent: 'center' },
+  nextText: { fontFamily: fonts.bold, color: colors.ink, fontSize: 16 },
+  field: { flex: 1, minWidth: 0, height: 52, borderRadius: 18, backgroundColor: colors.sea1, justifyContent: 'center', paddingHorizontal: 16 },
+  input: { fontFamily: fonts.regular, color: colors.white, fontSize: 16, padding: 0 },
 });
