@@ -185,7 +185,15 @@ export function VideoChatScreen({ navigation }: { navigation: any }) {
             </IconButton>
           )}
         </View>
-        <LocalVideoDraggable stream={localStream} mirror={facing === 'user'} bottom={insets.bottom + 124} />
+        {chat.matched && (
+          <LocalVideoDraggable
+            stream={localStream}
+            mirror={facing === 'user'}
+            bottom={insets.bottom + 124}
+            minBottom={insets.bottom + 96}
+            minTop={insets.top + 72}
+          />
+        )}
         {chat.peerLeft ? (
           <View style={[styles.callBottom, { bottom: insets.bottom + 26 }]}>
             <LeftCard onFind={() => chat.find()} onHome={goHome} />
@@ -255,7 +263,7 @@ export function VideoChatScreen({ navigation }: { navigation: any }) {
         </View>
         {localStream && (
           <View style={styles.previewControls}>
-            <IconButton label={micLabel} selected={!isMicOn} onPress={toggleMic} background={colors.sea} size={56} radius={18}>
+            <IconButton label={micLabel} selected={!isMicOn} onPress={toggleMic} background={colors.sea1} size={56} radius={18}>
               {isMicOn ? <MicIcon /> : <MicOffIcon />}
             </IconButton>
             <IconButton
@@ -267,7 +275,7 @@ export function VideoChatScreen({ navigation }: { navigation: any }) {
               radius={18}>
               {isCamOn ? <CameraIcon /> : <CameraOffIcon />}
             </IconButton>
-            <IconButton label="Flip camera" onPress={() => void flip()} background={colors.sea} size={56} radius={18}>
+            <IconButton label="Flip camera" onPress={() => void flip()} background={colors.sea1} size={56} radius={18}>
               <FlipIcon />
             </IconButton>
           </View>
@@ -306,12 +314,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   topLeft: { paddingHorizontal: 12, paddingTop: 8 },
   pad: { paddingHorizontal: 20 },
-  previewWrap: { flex: 1, marginHorizontal: 20, marginTop: 8, marginBottom: 36 },
+  previewWrap: { flex: 1, marginHorizontal: 20, marginTop: 8, marginBottom: 20 },
   preview: { flex: 1, borderRadius: 28, overflow: 'hidden', backgroundColor: colors.sea2 },
   previewEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 16 },
   allow: { height: 48, borderRadius: 16 },
   searchOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(11,79,92,0.7)', alignItems: 'center', justifyContent: 'center' },
-  previewControls: { position: 'absolute', bottom: -28, alignSelf: 'center', flexDirection: 'row', gap: 10 },
+  previewControls: { marginTop: 14, alignSelf: 'center', flexDirection: 'row', gap: 10 },
   centerText: { textAlign: 'center' },
   title: { fontSize: 32, lineHeight: 38 },
   sub: { marginTop: 6 },
