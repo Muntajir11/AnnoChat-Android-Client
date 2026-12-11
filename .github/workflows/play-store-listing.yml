@@ -1,0 +1,34 @@
+# Pushes the store listing (text, icon, feature graphic, screenshots) from fastlane/metadata to Google Play.
+# Runs only when you press "Run workflow" on the Actions tab. Needs the repository secret
+# PLAY_SERVICE_ACCOUNT_JSON: the JSON key of a service account invited to your Play Console.
+name: Update Play Store listing
+
+on:
+  workflow_dispatch:
+    inputs:
+      text_only:
+        description: "Update text only (skip images)"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Dry run: check files, change nothing"
+        type: boolean
+        default: false
+
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install google-api-python-client google-auth
+      - name: Push listing
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          args=""
+          if [ "${{ inputs.text_only }}" = "true" ]; then args="$args --no-images"; fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args="$args --dry-run"; fi
+          python scripts/play_store_listing.py $args
