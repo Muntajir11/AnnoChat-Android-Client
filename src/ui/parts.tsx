@@ -75,6 +75,7 @@ export function IconButton({
   size = 44,
   radius = 14,
   selected,
+  disabled,
 }: {
   label: string;
   onPress: () => void;
@@ -83,13 +84,15 @@ export function IconButton({
   size?: number;
   radius?: number;
   selected?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <Tap
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={selected === undefined ? undefined : { selected }}
+      accessibilityState={selected === undefined ? { disabled: !!disabled } : { selected, disabled: !!disabled }}
       hitSlop={size < 48 ? 4 : 0}
+      disabled={disabled}
       onPress={onPress}
       style={[styles.iconButton, { width: size, height: size, borderRadius: radius, backgroundColor: background }]}>
       {children}

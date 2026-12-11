@@ -82,6 +82,20 @@ export const ChevronIcon = (p: P) => (
   </Icon>
 );
 
+export const ShareIcon = (p: P) => (
+  <Icon size={20} {...p}>
+    <Circle cx="18" cy="5" r="3" />
+    <Circle cx="6" cy="12" r="3" />
+    <Circle cx="18" cy="19" r="3" />
+    <Path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
+  </Icon>
+);
+export const StarIcon = (p: P) => (
+  <Icon size={20} {...p}>
+    <Path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />
+  </Icon>
+);
+
 /** The AnnoChat mark: a lemon speech bubble that says "hi". */
 export function Mark({ size = 40 }: { size?: number }) {
   return (
