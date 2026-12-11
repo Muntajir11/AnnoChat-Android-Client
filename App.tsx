@@ -32,16 +32,9 @@ const App = () => {
     }
   }
 
-  // const getToken = async () => {
-  //   const token = await messaging().getToken();
-  //   console.log('FCM Token:', token);
-
-  // }
-
   useEffect(() => {
     requestUserPermission();
-    // getToken();
-    registerForegroundNotificationHandler();
+    return registerForegroundNotificationHandler();
   }, []);
 
   useEffect(() => {
