@@ -5,7 +5,8 @@ import {
   mediaDevices,
   MediaStream,
 } from 'react-native-webrtc';
-import type { RTCDataChannel, MediaStreamTrack } from 'react-native-webrtc';
+import type { MediaStreamTrack } from 'react-native-webrtc';
+import type RTCDataChannel from 'react-native-webrtc/lib/typescript/RTCDataChannel';
 import { config } from '../config/config';
 import { createCandidateBuffer } from './iceBuffer';
 

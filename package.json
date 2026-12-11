@@ -7,7 +7,8 @@
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "npx react-native run-android",
-    "test": "jest"
+    "test": "jest",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@notifee/react-native": "^9.1.8",
@@ -46,6 +47,7 @@
     "@react-native/eslint-config": "0.76.5",
     "@react-native/metro-config": "0.76.5",
     "@react-native/typescript-config": "0.76.5",
+    "@types/jest": "^29.5.14",
     "@types/react": "^18.2.6",
     "@types/react-native-keep-awake": "^2.0.8",
     "@types/react-native-vector-icons": "^6.4.18",

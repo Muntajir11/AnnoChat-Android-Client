@@ -10,8 +10,9 @@ export const config = __DEV__
       iceTransportPolicy: 'all' as 'all' | 'relay',
     }
   : {
-      serverHttp: 'https://api.annochat.me',
-      serverWs: 'wss://api.annochat.me',
+      // Production API. Note the triple n: annnochat.me.
+      serverHttp: 'https://api.annnochat.me',
+      serverWs: 'wss://api.annnochat.me',
       turnUrl: '',
       turnUser: '',
       turnPass: '',
